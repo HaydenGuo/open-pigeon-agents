@@ -356,6 +356,10 @@ body,
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  background: var(--bg-glass);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #f8fafc;
 }
 
 .hud-pill {
@@ -696,13 +700,16 @@ body,
   .weapon-bar {
     gap: 3px;
     padding: 4px;
-    max-width: calc(100vw - 14px);
+    max-width: calc(100vw - 12px);
     overflow-x: auto;
   }
   .wpn-slot {
-    min-width: 48px;
+    flex: 0 0 auto;
+    min-width: 52px;
     padding: 5px 6px;
-    font-size: 10px;
+    font-size: 9.5px;
+    line-height: 1.15;
+    white-space: nowrap;
   }
   .joy-base {
     width: 104px;
