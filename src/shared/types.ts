@@ -70,6 +70,7 @@ export interface CivilianState {
   z: number;
   yaw: number;
   vy: number;
+  hp: number;
   state: PigeonState;
   targetX: number;
   targetZ: number;
@@ -138,6 +139,7 @@ export type GameEvent =
       tx: number;
       ty: number;
       tz: number;
+      silent?: boolean;
     }
   | {
       type: "explosion";

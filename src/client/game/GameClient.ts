@@ -140,7 +140,8 @@ export class GameClient {
         this.lastSnapshot = snapshot;
         this.rooftop.clearEntities();
         this.rooftop.setDiscoMode(config.discoMode);
-        this.sound.setDisco(config.discoMode);
+        this.sound.setPaused(false);
+        this.sound.setBgmMode(config.discoMode ? "disco" : "stealth");
         this.rooftop.syncSnapshot(snapshot, yourId, 0.016, true);
         const me = snapshot.agents.find((a) => a.id === yourId);
         if (me) this.input.yaw = me.yaw;
@@ -181,7 +182,10 @@ export class GameClient {
       this.rooftop.resize();
     });
     window.addEventListener("pagehide", () => this.finishPlayTelemetry("pagehide", false));
-    document.addEventListener("visibilitychange", () => this.tickPlayTelemetry());
+    document.addEventListener("visibilitychange", () => {
+      this.tickPlayTelemetry();
+      this.sound.setPaused(this.paused || document.hidden);
+    });
 
     // Check URL invite code (?room=XXXX)
     const params = new URLSearchParams(window.location.search);
@@ -218,6 +222,7 @@ export class GameClient {
       if (this.screen === "playing") {
         this.paused = !this.paused;
         this.input.setActive(!this.paused);
+        this.sound.setPaused(this.paused);
         this.renderPauseOverlay();
       }
     };
@@ -305,7 +310,8 @@ export class GameClient {
     this.lastSnapshot = this.sim.getSnapshot(true);
     this.rooftop.clearEntities();
     this.rooftop.setDiscoMode(this.soloConfig.discoMode);
-    this.sound.setDisco(this.soloConfig.discoMode);
+    this.sound.setPaused(false);
+    this.sound.setBgmMode(this.soloConfig.discoMode ? "disco" : "stealth");
     this.rooftop.syncSnapshot(this.lastSnapshot, this.localId, 0.016, true);
     const me = this.lastSnapshot.agents.find((a) => a.id === this.localId);
     if (me) this.input.yaw = me.yaw;
@@ -474,7 +480,8 @@ export class GameClient {
     } catch {}
     this.paused = false;
     this.input.setActive(false);
-    this.sound.setDisco(false);
+    this.sound.setPaused(false);
+    this.sound.setBgmMode("none");
     this.rooftop.setDiscoMode(false);
     if (this.mode === "online") {
       this.net.send({ type: "leave_room" });
@@ -585,9 +592,11 @@ export class GameClient {
       this.rooftop.applyEvent(ev, mePos);
 
       if (ev.type === "shot") {
-        const d = mePos.distanceTo(new THREE.Vector3(ev.ox, ev.oy, ev.oz));
-        const vol = ev.shooterId === this.localId ? 1 : Math.max(0.12, 1 - d / 40);
-        this.sound.playShot(ev.weapon, vol);
+        if (!ev.silent) {
+          const d = mePos.distanceTo(new THREE.Vector3(ev.ox, ev.oy, ev.oz));
+          const vol = ev.shooterId === this.localId ? 1 : Math.max(0.12, 1 - d / 40);
+          this.sound.playShot(ev.weapon, vol);
+        }
       } else if (ev.type === "explosion") {
         const d = mePos.distanceTo(new THREE.Vector3(ev.x, ev.y, ev.z));
         this.sound.playExplosion(Math.max(0.2, 1 - d / 42));
@@ -635,7 +644,8 @@ export class GameClient {
         };
         this.screen = "ended";
         this.input.setActive(false);
-        this.sound.setDisco(false);
+        this.sound.setPaused(false);
+        this.sound.setBgmMode("none");
         this.renderUI();
       }
     }
@@ -1221,6 +1231,7 @@ export class GameClient {
       e.stopPropagation();
       this.paused = !this.paused;
       this.input.setActive(!this.paused);
+      this.sound.setPaused(this.paused);
       this.renderPauseOverlay();
     });
 
@@ -1290,6 +1301,7 @@ export class GameClient {
     host.querySelector("#btn-resume")?.addEventListener("click", () => {
       this.paused = false;
       this.input.setActive(true);
+      this.sound.setPaused(false);
       this.renderPauseOverlay();
     });
     host.querySelector("#btn-exit")?.addEventListener("click", () => {

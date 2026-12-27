@@ -148,6 +148,7 @@ export class GameSimulation {
         z,
         yaw: Math.random() * Math.PI * 2,
         vy: 0,
+        hp: CIVILIAN_MAX_HP,
         state: Math.random() < 0.45 ? "peck" : "walk",
         targetX: targetWp.x + (Math.random() - 0.5) * 3,
         targetZ: targetWp.z + (Math.random() - 0.5) * 3,
@@ -712,6 +713,7 @@ export class GameSimulation {
         tx,
         ty,
         tz,
+        silent: p > 0 ? true : undefined,
       });
 
       if (hitAgent) {
@@ -760,7 +762,8 @@ export class GameSimulation {
           count: 18,
           colorSeed: hitCiv.colorSeed,
         });
-        if (spec.damage >= CIVILIAN_MAX_HP) {
+        hitCiv.hp = Math.max(0, hitCiv.hp - spec.damage);
+        if (hitCiv.alive && hitCiv.hp <= 0) {
           hitCiv.alive = false;
           hitCiv.state = "dead";
           agent.civilianKills++;
@@ -777,6 +780,8 @@ export class GameSimulation {
             z: hitCiv.z,
           });
           this.triggerAngryFlock(agent, hitCiv.x, hitCiv.z);
+        } else if (hitCiv.alive) {
+          hitCiv.scaredUntil = Math.max(hitCiv.scaredUntil, this.timeElapsed + 3.0);
         }
       }
     }
@@ -819,6 +824,32 @@ export class GameSimulation {
             a.y + 0.5,
             a.z,
             PIGEON_HIT_RADIUS + 0.25,
+            stepDist
+          );
+          if (t !== null) {
+            exploded = true;
+            ex = r.x + dx * t;
+            ey = r.y + dy * t;
+            ez = r.z + dz * t;
+            break;
+          }
+        }
+      }
+
+      if (!exploded) {
+        for (const civ of this.civilians) {
+          if (!civ.alive) continue;
+          const t = raySphereDistance(
+            r.x,
+            r.y,
+            r.z,
+            dx,
+            dy,
+            dz,
+            civ.x,
+            civ.y + 0.45,
+            civ.z,
+            PIGEON_HIT_RADIUS + 0.18,
             stepDist
           );
           if (t !== null) {

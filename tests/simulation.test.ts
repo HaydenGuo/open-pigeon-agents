@@ -357,4 +357,146 @@ describe("GameSimulation core mechanics", () => {
     expect(events.some((e) => e.type === "hit" && e.targetId === me.id)).toBe(true);
     expect(me.hp).toBeLessThan(me.maxHp);
   });
+
+  it("kills a civilian pigeon with two SMG shots and triggers Angry Flock", () => {
+    const sim = new GameSimulation(
+      { ...DEFAULT_SOLO_CONFIG, maxAgents: 2, civilianCount: 6 },
+      [{ id: "h1", name: "SmgTester" }]
+    );
+    const me = sim.agents.find((a) => a.id === "h1")!;
+    const civ = sim.civilians[0];
+    me.x = 0;
+    me.y = 0;
+    me.z = 0;
+    civ.x = 0;
+    civ.y = 0;
+    civ.z = 3;
+    civ.hp = 25;
+
+    sim.applyInput(
+      "h1",
+      baseInput({
+        weapon: "smg",
+        fire: true,
+        aimOriginX: 0,
+        aimOriginY: 0.45,
+        aimOriginZ: 0.3,
+        aimDirX: 0,
+        aimDirY: 0,
+        aimDirZ: 1,
+      })
+    );
+    sim.step(0.05);
+    expect(civ.alive).toBe(true);
+    expect(civ.hp).toBeLessThan(25);
+
+    // Wait for SMG fire rate cooldown (0.12s) and fire second shot
+    sim.applyInput("h1", baseInput({ weapon: "smg", fire: false }));
+    sim.step(0.08);
+    sim.step(0.08);
+    sim.applyInput(
+      "h1",
+      baseInput({
+        weapon: "smg",
+        fire: true,
+        aimOriginX: 0,
+        aimOriginY: 0.45,
+        aimOriginZ: 0.3,
+        aimDirX: 0,
+        aimDirY: 0,
+        aimDirZ: 1,
+      })
+    );
+    sim.step(0.05);
+
+    expect(civ.alive).toBe(false);
+    expect(me.civilianKills).toBe(1);
+    const events = sim.drainEvents();
+    expect(events.some((e) => e.type === "angry_flock")).toBe(true);
+  });
+
+  it("emits only one audible shot event per Shotgun blast and kills close civilians", () => {
+    const sim = new GameSimulation(
+      { ...DEFAULT_SOLO_CONFIG, maxAgents: 2, civilianCount: 6 },
+      [{ id: "h1", name: "ShotgunTester" }]
+    );
+    const me = sim.agents.find((a) => a.id === "h1")!;
+    const civ = sim.civilians[0];
+    me.x = 0;
+    me.y = 0;
+    me.z = 0;
+    civ.x = 0;
+    civ.y = 0;
+    civ.z = 2.0;
+
+    sim.applyInput(
+      "h1",
+      baseInput({
+        weapon: "shotgun",
+        fire: true,
+        aimOriginX: 0,
+        aimOriginY: 0.45,
+        aimOriginZ: 0.3,
+        aimDirX: 0,
+        aimDirY: 0,
+        aimDirZ: 1,
+      })
+    );
+    sim.step(0.05);
+
+    const events = sim.drainEvents();
+    const shots = events.filter((e) => e.type === "shot");
+    expect(shots.length).toBe(6);
+    expect(shots.filter((e) => !e.silent).length).toBe(1);
+    expect(shots.filter((e) => e.silent === true).length).toBe(5);
+    expect(civ.alive).toBe(false);
+    expect(events.some((e) => e.type === "angry_flock")).toBe(true);
+  });
+
+  it("detonates a Bazooka rocket directly on an innocent civilian pigeon", () => {
+    const sim = new GameSimulation(
+      { ...DEFAULT_SOLO_CONFIG, maxAgents: 2, civilianCount: 6 },
+      [{ id: "h1", name: "RocketTester" }]
+    );
+    const me = sim.agents.find((a) => a.id === "h1")!;
+    const civ = sim.civilians[0];
+    me.x = 0;
+    me.y = 0;
+    me.z = 0;
+    civ.x = 0;
+    civ.y = 0;
+    civ.z = 5;
+    for (let i = 1; i < sim.civilians.length; i++) {
+      sim.civilians[i].x = -18;
+      sim.civilians[i].z = -18;
+    }
+
+    sim.applyInput(
+      "h1",
+      baseInput({
+        weapon: "bazooka",
+        fire: true,
+        aimOriginX: 0,
+        aimOriginY: 0.45,
+        aimOriginZ: 0.4,
+        aimDirX: 0,
+        aimDirY: 0,
+        aimDirZ: 1,
+      })
+    );
+    sim.step(0.05);
+    let exploded = false;
+    for (let i = 0; i < 8; i++) {
+      sim.applyInput("h1", baseInput({ weapon: "bazooka", fire: false }));
+      sim.step(0.05);
+      const events = sim.drainEvents();
+      if (events.some((e) => e.type === "explosion")) {
+        exploded = true;
+        break;
+      }
+    }
+    expect(exploded).toBe(true);
+    expect(civ.alive).toBe(false);
+    expect(me.civilianKills).toBe(1);
+  });
 });

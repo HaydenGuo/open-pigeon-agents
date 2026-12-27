@@ -1,12 +1,16 @@
 import type { EquippableWeaponId } from "../../shared/types.js";
 
+export type BgmMode = "none" | "stealth" | "disco";
+
 export class SoundEngine {
   private ctx: AudioContext | null = null;
   private noiseBuffer: AudioBuffer | null = null;
-  private discoTimer: number | null = null;
-  private discoBeat = 0;
+  private bgmTimer: number | null = null;
+  private bgmRunningMode: BgmMode = "none";
+  private bgmStep = 0;
+  private bgmMode: BgmMode = "none";
+  private bgmPaused = false;
   muted = false;
-  private discoEnabled = false;
 
   unlock(): void {
     if (typeof window === "undefined") return;
@@ -22,18 +26,45 @@ export class SoundEngine {
     if (this.ctx.state === "suspended") {
       this.ctx.resume().catch(() => {});
     }
+    this.syncBgmLoop();
   }
 
   setMuted(muted: boolean): void {
     this.muted = muted;
-    if (muted) this.stopDiscoLoop();
-    else if (this.discoEnabled) this.startDiscoLoop();
+    this.syncBgmLoop();
+  }
+
+  setPaused(paused: boolean): void {
+    this.bgmPaused = paused;
+    this.syncBgmLoop();
+  }
+
+  setBgmMode(mode: BgmMode): void {
+    this.bgmMode = mode;
+    this.syncBgmLoop();
   }
 
   setDisco(enabled: boolean): void {
-    this.discoEnabled = enabled;
-    if (enabled && !this.muted) this.startDiscoLoop();
-    else this.stopDiscoLoop();
+    this.setBgmMode(enabled ? "disco" : "none");
+  }
+
+  private syncBgmLoop(): void {
+    const shouldPlay =
+      this.ctx !== null &&
+      !this.muted &&
+      !this.bgmPaused &&
+      this.bgmMode !== "none";
+    if (!shouldPlay) {
+      this.stopBgmLoop();
+      return;
+    }
+    if (this.bgmTimer !== null && this.bgmRunningMode === this.bgmMode) {
+      return;
+    }
+    this.stopBgmLoop();
+    this.bgmRunningMode = this.bgmMode;
+    if (this.bgmMode === "disco") this.startDiscoLoop();
+    else if (this.bgmMode === "stealth") this.startStealthLoop();
   }
 
   private buildNoiseBuffer(): void {
@@ -47,14 +78,88 @@ export class SoundEngine {
     this.noiseBuffer = buf;
   }
 
-  private startDiscoLoop(): void {
-    if (this.discoTimer !== null || !this.ctx) return;
-    const bassNotes = [110, 110, 130.8, 146.8, 164.8, 146.8, 130.8, 98];
-    this.discoTimer = window.setInterval(() => {
-      if (!this.ctx || this.muted || !this.discoEnabled) return;
+  private startStealthLoop(): void {
+    if (this.bgmTimer !== null || !this.ctx) return;
+    // Playful A-minor spy-jazz walking bassline (~116 BPM)
+    const bassNotes = [
+      110, 0, 130.8, 146.8,
+      164.8, 0, 155.6, 146.8,
+      130.8, 0, 110, 98,
+      103.8, 0, 123.5, 98,
+    ];
+    const vibeNotes: Record<number, number> = {
+      0: 329.6,
+      3: 349.2,
+      6: 329.6,
+      8: 293.7,
+      12: 261.6,
+      14: 246.9,
+    };
+    this.bgmTimer = window.setInterval(() => {
+      if (!this.ctx || this.muted || this.bgmPaused || this.bgmMode !== "stealth") return;
       const now = this.ctx.currentTime;
-      const freq = bassNotes[this.discoBeat % bassNotes.length];
-      this.discoBeat++;
+      const idx = this.bgmStep % bassNotes.length;
+      const freq = bassNotes[idx];
+      this.bgmStep++;
+
+      // Walking upright bass
+      if (freq > 0) {
+        const osc = this.ctx.createOscillator();
+        const lp = this.ctx.createBiquadFilter();
+        const gain = this.ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(freq, now);
+        osc.frequency.exponentialRampToValueAtTime(freq * 0.985, now + 0.21);
+        lp.type = "lowpass";
+        lp.frequency.value = 420;
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.036, now + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.23);
+        osc.connect(lp).connect(gain).connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.24);
+      }
+
+      // Soft brushed jazz hi-hat on offbeats
+      if (this.noiseBuffer && idx % 2 === 1) {
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuffer;
+        const hp = this.ctx.createBiquadFilter();
+        hp.type = "highpass";
+        hp.frequency.value = 7000;
+        const ng = this.ctx.createGain();
+        ng.gain.setValueAtTime(0.009, now);
+        ng.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+        src.connect(hp).connect(ng).connect(this.ctx.destination);
+        src.start(now);
+        src.stop(now + 0.05);
+      }
+
+      // Sparse spy vibraphone motif
+      const vibe = vibeNotes[idx];
+      if (vibe) {
+        const vo = this.ctx.createOscillator();
+        const vg = this.ctx.createGain();
+        vo.type = "sine";
+        vo.frequency.setValueAtTime(vibe, now);
+        vg.gain.setValueAtTime(0.001, now);
+        vg.gain.linearRampToValueAtTime(0.017, now + 0.02);
+        vg.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+        vo.connect(vg).connect(this.ctx.destination);
+        vo.start(now);
+        vo.stop(now + 0.38);
+      }
+    }, 260);
+  }
+
+  private startDiscoLoop(): void {
+    if (this.bgmTimer !== null || !this.ctx) return;
+    const bassNotes = [110, 110, 130.8, 146.8, 164.8, 146.8, 130.8, 98];
+    this.bgmTimer = window.setInterval(() => {
+      if (!this.ctx || this.muted || this.bgmPaused || this.bgmMode !== "disco") return;
+      const now = this.ctx.currentTime;
+      const freq = bassNotes[this.bgmStep % bassNotes.length];
+      this.bgmStep++;
 
       // Funky bass pulse
       const osc = this.ctx.createOscillator();
@@ -69,7 +174,7 @@ export class SoundEngine {
       osc.stop(now + 0.2);
 
       // Hi-hat tick
-      if (this.noiseBuffer && this.discoBeat % 2 === 0) {
+      if (this.noiseBuffer && this.bgmStep % 2 === 0) {
         const src = this.ctx.createBufferSource();
         src.buffer = this.noiseBuffer;
         const hp = this.ctx.createBiquadFilter();
@@ -85,11 +190,12 @@ export class SoundEngine {
     }, 240);
   }
 
-  private stopDiscoLoop(): void {
-    if (this.discoTimer !== null) {
-      window.clearInterval(this.discoTimer);
-      this.discoTimer = null;
+  private stopBgmLoop(): void {
+    if (this.bgmTimer !== null) {
+      window.clearInterval(this.bgmTimer);
+      this.bgmTimer = null;
     }
+    this.bgmRunningMode = "none";
   }
 
   playCoo(): void {
@@ -335,7 +441,7 @@ export class SoundEngine {
   }
 
   dispose(): void {
-    this.stopDiscoLoop();
+    this.stopBgmLoop();
     if (this.ctx) {
       this.ctx.close().catch(() => {});
       this.ctx = null;
