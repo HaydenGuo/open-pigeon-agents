@@ -172,6 +172,14 @@ export class GameClient {
 
     this.bindInputCallbacks();
     window.addEventListener("resize", () => this.rooftop.resize());
+    window.addEventListener("orientationchange", () => {
+      window.setTimeout(() => this.rooftop.resize(), 120);
+    });
+    document.addEventListener("fullscreenchange", () => {
+      const fsBtn = this.uiRoot.querySelector("#hud-fs");
+      if (fsBtn) fsBtn.textContent = document.fullscreenElement ? "🗗" : "⛶";
+      this.rooftop.resize();
+    });
     window.addEventListener("pagehide", () => this.finishPlayTelemetry("pagehide", false));
     document.addEventListener("visibilitychange", () => this.tickPlayTelemetry());
 
@@ -228,9 +236,60 @@ export class GameClient {
     localStorage.setItem("opa_lang", this.lang);
   }
 
+  private async enterMobileFullscreenLandscape(): Promise<void> {
+    const docEl = document.documentElement as HTMLElement & {
+      webkitRequestFullscreen?: (opts?: FullscreenOptions) => Promise<void> | void;
+    };
+    try {
+      if (!document.fullscreenElement) {
+        if (typeof docEl.requestFullscreen === "function") {
+          await docEl.requestFullscreen({ navigationUI: "hide" });
+        } else if (typeof docEl.webkitRequestFullscreen === "function") {
+          await docEl.webkitRequestFullscreen();
+        }
+      }
+    } catch {
+      // Fullscreen may be blocked by in-app/iOS browsers
+    }
+    try {
+      const orient = screen.orientation as ScreenOrientation & {
+        lock?: (orientation: string) => Promise<void>;
+      };
+      if (orient && typeof orient.lock === "function") {
+        await orient.lock("landscape");
+      }
+    } catch {
+      // Orientation lock requires fullscreen + browser support
+    }
+    this.rooftop.resize();
+  }
+
+  private async toggleFullscreen(): Promise<void> {
+    const doc = document as Document & {
+      webkitExitFullscreen?: () => Promise<void> | void;
+    };
+    try {
+      if (document.fullscreenElement) {
+        if (typeof doc.exitFullscreen === "function") await doc.exitFullscreen();
+        else if (typeof doc.webkitExitFullscreen === "function") await doc.webkitExitFullscreen();
+        try {
+          screen.orientation?.unlock?.();
+        } catch {}
+        this.rooftop.resize();
+        return;
+      }
+    } catch {
+      // ignore exit error
+    }
+    await this.enterMobileFullscreenLandscape();
+  }
+
   private startSolo(): void {
     this.sound.unlock();
     this.sound.playCoo();
+    if (this.input.isTouchDevice) {
+      void this.enterMobileFullscreenLandscape();
+    }
     this.savePrefs();
     this.errorMsg = "";
     this.mode = "solo";
@@ -410,6 +469,9 @@ export class GameClient {
     if (this.screen === "playing" || this.screen === "ended") {
       this.finishPlayTelemetry("exit", false);
     }
+    try {
+      screen.orientation?.unlock?.();
+    } catch {}
     this.paused = false;
     this.input.setActive(false);
     this.sound.setDisco(false);
@@ -1025,6 +1087,9 @@ export class GameClient {
       });
     });
     this.uiRoot.querySelector("#btn-start")?.addEventListener("click", () => {
+      if (this.input.isTouchDevice) {
+        void this.enterMobileFullscreenLandscape();
+      }
       this.net.send({ type: "start_match" });
     });
   }
@@ -1081,6 +1146,7 @@ export class GameClient {
           <div class="hud-pill pill-blend" id="hud-status">🐦 ${t.blending}</div>
         </div>
         <div class="hud-pills hud-actions-right pointer-auto">
+          <button class="lang-btn" id="hud-fs" aria-label="Fullscreen">${document.fullscreenElement ? "🗗" : "⛶"}</button>
           <button class="lang-btn" id="hud-mute">${this.sound.muted ? "🔇" : "🔊"}</button>
           <button class="lang-btn" id="hud-menu">☰</button>
         </div>
@@ -1142,6 +1208,10 @@ export class GameClient {
       });
     });
 
+    this.uiRoot.querySelector("#hud-fs")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      void this.toggleFullscreen();
+    });
     this.uiRoot.querySelector("#hud-mute")?.addEventListener("click", (e) => {
       e.stopPropagation();
       this.sound.setMuted(!this.sound.muted);

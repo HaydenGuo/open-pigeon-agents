@@ -3,8 +3,8 @@
   "short_name": "PigeonAgents",
   "description": "Blend into the rooftop flock, spot rival secret agents, and pull out ridiculous firepower — Solo vs AI or Online Multiplayer.",
   "start_url": ".",
-  "display": "standalone",
-  "orientation": "any",
+  "display": "fullscreen",
+  "orientation": "landscape",
   "background_color": "#1a2433",
   "theme_color": "#1a2433",
   "icons": [
