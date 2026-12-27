@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3c8ed6"/>
+      <stop offset="100%" stop-color="#9ad0f5"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#sky)"/>
+  <!-- rooftop band -->
+  <rect x="0" y="96" width="128" height="32" fill="#8b4f3d"/>
+  <rect x="0" y="94" width="128" height="6" fill="#c7b8a1"/>
+  <!-- pigeon body -->
+  <ellipse cx="64" cy="78" rx="26" ry="20" fill="#a8b4c0"/>
+  <!-- iridescent neck -->
+  <ellipse cx="64" cy="60" rx="14" ry="11" fill="#4f8b7e"/>
+  <!-- head -->
+  <circle cx="64" cy="44" r="18" fill="#8f9eaa"/>
+  <!-- beak -->
+  <polygon points="64,48 56,54 72,54" fill="#f59e0b"/>
+  <!-- aviator sunglasses -->
+  <path d="M44 40 L60 40 L59 50 C59 54 46 54 45 50 Z" fill="#111827" stroke="#e5e7eb" stroke-width="2"/>
+  <path d="M68 40 L84 40 L83 50 C83 54 70 54 69 50 Z" fill="#111827" stroke="#e5e7eb" stroke-width="2"/>
+  <line x1="60" y1="42" x2="68" y2="42" stroke="#e5e7eb" stroke-width="2.5"/>
+  <line x1="47" y1="43" x2="54" y2="43" stroke="#60a5fa" stroke-width="2" stroke-linecap="round"/>
+  <line x1="71" y1="43" x2="78" y2="43" stroke="#60a5fa" stroke-width="2" stroke-linecap="round"/>
+  <!-- wing accent -->
+  <ellipse cx="44" cy="78" rx="10" ry="14" transform="rotate(-14 44 78)" fill="#6b7885"/>
+  <ellipse cx="84" cy="78" rx="10" ry="14" transform="rotate(14 84 78)" fill="#6b7885"/>
+</svg>

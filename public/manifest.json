@@ -1,0 +1,18 @@
+{
+  "name": "Open Pigeon Agents",
+  "short_name": "PigeonAgents",
+  "description": "Blend into the rooftop flock, spot rival secret agents, and pull out ridiculous firepower — Solo vs AI or Online Multiplayer.",
+  "start_url": ".",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#1a2433",
+  "theme_color": "#1a2433",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
