@@ -64,6 +64,14 @@ export class GameClient {
   private emptyWarnCooldown = 0;
   private rafId = 0;
 
+  // Active playtime telemetry (forwarded to parent wiki page when embedded)
+  private playSessionId = "";
+  private playActiveSec = 0;
+  private playEndedReported = false;
+  private playMilestonesHit = new Set<number>();
+  private playTickSyncAccum = 0;
+  private playMode: "solo" | "online" = "solo";
+
   // Cached HUD DOM nodes for 60fps updates without full re-renders
   private hudAliveEl: HTMLElement | null = null;
   private hudTimerEl: HTMLElement | null = null;
@@ -138,6 +146,7 @@ export class GameClient {
         this.input.binoculars = false;
         this.input.autoBlend = false;
         this.input.setActive(true);
+        this.beginPlayTelemetry("online", config.difficulty, config.discoMode);
         this.renderUI();
       },
       onSnapshot: (snapshot) => {
@@ -161,6 +170,7 @@ export class GameClient {
 
     this.bindInputCallbacks();
     window.addEventListener("resize", () => this.rooftop.resize());
+    window.addEventListener("pagehide", () => this.finishPlayTelemetry("pagehide", false));
 
     // Check URL invite code (?room=XXXX)
     const params = new URLSearchParams(window.location.search);
@@ -241,7 +251,67 @@ export class GameClient {
     this.input.autoBlend = false;
     this.screen = "playing";
     this.input.setActive(true);
+    this.beginPlayTelemetry("solo", this.soloConfig.difficulty, this.soloConfig.discoMode);
     this.renderUI();
+  }
+
+  private getDurationBucket(sec: number): string {
+    if (sec < 15) return "<15s";
+    if (sec < 60) return "15-60s";
+    if (sec < 180) return "1-3m";
+    if (sec < 300) return "3-5m";
+    return "5m+";
+  }
+
+  private emitTelemetry(event: string, props: Record<string, unknown>): void {
+    try {
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: "opa_telemetry", event, ...props }, "*");
+      }
+    } catch {
+      // ignore cross-frame postMessage errors
+    }
+  }
+
+  private beginPlayTelemetry(
+    mode: "solo" | "online",
+    difficulty: BotDifficulty,
+    disco: boolean
+  ): void {
+    this.playSessionId = `opa_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+    this.playMode = mode;
+    this.playActiveSec = 0;
+    this.playEndedReported = false;
+    this.playMilestonesHit.clear();
+    this.playTickSyncAccum = 0;
+    this.emitTelemetry("game_play_start", {
+      session_id: this.playSessionId,
+      mode,
+      difficulty,
+      disco,
+      device: this.input.isTouchDevice ? "mobile" : "desktop",
+      locale: this.lang,
+    });
+  }
+
+  private finishPlayTelemetry(
+    reason: "match_end" | "exit" | "pagehide",
+    won = false
+  ): void {
+    if (!this.playSessionId || this.playEndedReported) return;
+    this.playEndedReported = true;
+    const me = this.lastSnapshot?.agents.find((a) => a.id === this.localId);
+    const dur = Math.round(this.playActiveSec);
+    this.emitTelemetry("game_play_session_end", {
+      session_id: this.playSessionId,
+      duration_sec: dur,
+      duration_bucket: this.getDurationBucket(dur),
+      end_reason: reason,
+      mode: this.playMode,
+      won,
+      kills: me?.kills ?? 0,
+      device: this.input.isTouchDevice ? "mobile" : "desktop",
+    });
   }
 
   private async enterOnline(
@@ -278,6 +348,9 @@ export class GameClient {
   }
 
   private leaveToHome(): void {
+    if (this.screen === "playing" || this.screen === "ended") {
+      this.finishPlayTelemetry("exit", false);
+    }
     this.paused = false;
     this.input.setActive(false);
     this.sound.setDisco(false);
@@ -433,6 +506,7 @@ export class GameClient {
       } else if (ev.type === "intel_ping") {
         this.showToast(this.t.intelPing, 1.8);
       } else if (ev.type === "match_end") {
+        this.finishPlayTelemetry("match_end", ev.winnerId === this.localId);
         this.endData = {
           winnerId: ev.winnerId,
           winnerName: ev.winnerName,
@@ -468,6 +542,36 @@ export class GameClient {
     this.emptyWarnCooldown = Math.max(0, this.emptyWarnCooldown - dt);
 
     if (this.screen === "playing" && !this.paused) {
+      if (!document.hidden && this.playSessionId && !this.playEndedReported) {
+        this.playActiveSec += dt;
+        this.playTickSyncAccum += dt;
+        const meStats = this.lastSnapshot?.agents.find((a) => a.id === this.localId);
+        const killsNow = meStats?.kills ?? 0;
+        const dev = this.input.isTouchDevice ? "mobile" : "desktop";
+        for (const m of [30, 60, 180, 300]) {
+          if (this.playActiveSec >= m && !this.playMilestonesHit.has(m)) {
+            this.playMilestonesHit.add(m);
+            this.emitTelemetry("game_play_heartbeat", {
+              session_id: this.playSessionId,
+              milestone_sec: m,
+              duration_sec: Math.round(this.playActiveSec),
+              mode: this.playMode,
+              kills: killsNow,
+              device: dev,
+            });
+          }
+        }
+        if (this.playTickSyncAccum >= 5) {
+          this.playTickSyncAccum = 0;
+          this.emitTelemetry("play_tick", {
+            session_id: this.playSessionId,
+            duration_sec: Math.round(this.playActiveSec),
+            mode: this.playMode,
+            kills: killsNow,
+            device: dev,
+          });
+        }
+      }
       const rawInput = this.input.sample();
       const meNow = this.lastSnapshot?.agents.find((a) => a.id === this.localId);
       if (
